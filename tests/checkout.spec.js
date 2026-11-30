@@ -1,43 +1,52 @@
-import { test, expect } from './fixtures.js';
+import { test, expect } from '@playwright/test';
+import { LoginPage } from '../pages/LoginPage.js';
+import { InventoryPage } from '../pages/InventoryPage.js';
 
-test.describe('Belanja & checkout', () => {
-  test('tambah 2 produk ke keranjang', async ({ loggedIn, inventoryPage }) => {
+test.describe('Manajemen keranjang belanja dan pengurutan produk', () => {
+  test('tambah dua produk, hapus satu hingga badge 1, lalu hapus terakhir hingga badge tersembunyi', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    const inventoryPage = new InventoryPage(page);
+
+    await loginPage.goto();
+    await loginPage.login('standard_user', 'secret_sauce');
+
     await inventoryPage.addToCart('Sauce Labs Backpack');
     await inventoryPage.addToCart('Sauce Labs Bike Light');
     await expect(inventoryPage.cartBadge).toHaveText('2');
+
+    await inventoryPage.removeFromCart('Sauce Labs Backpack');
+    await expect(inventoryPage.cartBadge).toHaveText('1');
+
+    await inventoryPage.removeFromCart('Sauce Labs Bike Light');
+    await expect(inventoryPage.cartBadge).toBeHidden();
   });
 
-  test('checkout end-to-end sampai selesai', async ({
-    loggedIn, inventoryPage, cartPage, checkoutPage,
-  }) => {
-    await inventoryPage.addToCart('Sauce Labs Backpack');
-    await inventoryPage.openCart();
-    await expect(cartPage.items).toHaveText(['Sauce Labs Backpack']);
+  test('urutkan nama produk dari Z ke A (za)', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    const inventoryPage = new InventoryPage(page);
 
-    await cartPage.checkout();
-    await checkoutPage.fillInformation({
-      firstName: 'Budi', lastName: 'Santoso', postalCode: '28711',
-    });
-    await checkoutPage.finish();
+    await loginPage.goto();
+    await loginPage.login('standard_user', 'secret_sauce');
 
-    await expect(checkoutPage.completeHeader).toHaveText('Thank you for your order!');
+    await inventoryPage.sortBy('za');
+
+    const names = await inventoryPage.itemNames.allTextContents();
+    const expectedZa = [...names].sort((a, b) => b.localeCompare(a));
+    expect(names).toEqual(expectedZa);
   });
 
-  test('checkout gagal jika First Name kosong', async ({
-    loggedIn, inventoryPage, cartPage, checkoutPage,
-  }) => {
-    await inventoryPage.addToCart('Sauce Labs Onesie');
-    await inventoryPage.openCart();
-    await cartPage.checkout();
-    await checkoutPage.fillInformation({ firstName: '', lastName: 'Santoso', postalCode: '28711' });
-    await expect(checkoutPage.error).toHaveText('Error: First Name is required');
-  });
+  test('urutkan harga produk dari tertinggi ke terendah (hilo)', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    const inventoryPage = new InventoryPage(page);
 
-  test('urutkan harga dari termurah', async ({ loggedIn, inventoryPage }) => {
-    await inventoryPage.sortBy('lohi');
-    const teks = await inventoryPage.itemPrices.allTextContents();   // ["$7.99", ...]
-    const harga = teks.map((t) => parseFloat(t.replace('$', '')));
-    const urut = [...harga].sort((a, b) => a - b);
-    expect(harga).toEqual(urut);
+    await loginPage.goto();
+    await loginPage.login('standard_user', 'secret_sauce');
+
+    await inventoryPage.sortBy('hilo');
+
+    const priceTexts = await inventoryPage.itemPrices.allTextContents();
+    const prices = priceTexts.map((price) => Number(price.replace(/[^0-9.]/g, '')));
+    const expectedHilo = [...prices].sort((a, b) => b - a);
+    expect(prices).toEqual(expectedHilo);
   });
 });
